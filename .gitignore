@@ -1,0 +1,5 @@
+node_modules/
+.env
+pagesat.db
+pagesat.db-shm
+pagesat.db-wal
