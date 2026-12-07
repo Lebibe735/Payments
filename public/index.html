@@ -428,6 +428,35 @@ select option{color:#14151a;background:#fff}
 .hgen .gchip:hover{background:#ececf0}
 .hgen .gchip.on{background:var(--red);color:#fff;border-color:#fff}
 .mx .c2{padding-left:16px}
+
+/* ===== DROPDOWN GJENERATASH (kontrast i lartë) ===== */
+.hgen select#gen{flex:1;min-width:0;height:48px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' viewBox='0 0 16 10'%3E%3Cpath d='M2 2l6 6 6-6' fill='none' stroke='%230b0b0d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 16px center;color:#0b0b0d;border:2px solid #fff;border-radius:14px;padding:0 44px 0 16px;font-size:1.05rem;font-weight:800;-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
+.hgen select#gen:focus{border-color:var(--red)}
+.hgen #open-gens{height:48px}
+
+/* ===== RREGULLIME: DROPDOWN NË KOMPJUTER + MESAZHI I GJATË ===== */
+.hgen{max-width:400px}
+.seg2 button{white-space:nowrap;padding:9px 14px}
+#msg,#s-tpl{min-height:300px;line-height:1.55}
+@media (max-width:900px){
+  .hgen{max-width:none}
+  .seg2 button{padding:11px 4px}
+}
+
+/* ===== KONFIRMIMI + KOMENTET ===== */
+.modal.center{align-items:center;padding:16px}
+.modal.center .sheet{border-radius:24px;max-width:460px;max-height:90%}
+.cq{font-size:1.05rem;line-height:1.5;margin:10px 0 4px}
+.ct{margin:0}
+.cmt{border:1.5px solid #f0e2a8;background:#fffbe6;border-radius:14px;padding:10px 12px;margin-top:8px}
+.cmh{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--mu)}
+.cmh b{color:var(--tx)}
+.cmh .sp{flex:1}
+.cmx{padding:4px 9px;font-size:.8rem;background:transparent;color:var(--mu);border-radius:8px}
+.cmx:hover{background:#ffe3e5;color:var(--bad)}
+.cmb{margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.cell.hc{position:relative}
+.cell.hc::after{content:"";position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:#f59e0b;border:1.5px solid #fff}
 </style>
 </head>
 <body>
@@ -464,7 +493,7 @@ select option{color:#14151a;background:#fff}
 <header class="hdr"><div class="hin">
   <div class="brand"><img src="/logo.png" alt="KF Albarsa"><div><b>KF ALBARSA</b><span>Pagesat e nxënësve</span></div></div>
   <div class="hgen">
-    <div class="gchips" id="gen" role="tablist" aria-label="Gjeneratat"></div>
+    <select id="gen" aria-label="Gjenerata"></select>
     <button id="open-gens" type="button">Menaxho</button>
   </div>
   <div class="hact">
@@ -517,7 +546,7 @@ select option{color:#14151a;background:#fff}
 var MONTHS=["Janar","Shkurt","Mars","Prill","Maj","Qershor","Korrik","Gusht","Shtator","Tetor","Nëntor","Dhjetor"];
 var MS=["Jan","Shk","Mar","Pri","Maj","Qer","Kor","Gus","Sht","Tet","Nën","Dhj"];
 function pad(n){return String(n).padStart(2,"0")}
-var state={user:null,gens:[],students:[],paid:{},settings:{cur:"denarë",cc:"389",tpl:""}};
+var state={user:null,gens:[],students:[],comments:[],paid:{},settings:{cur:"denarë",cc:"389",tpl:""}};
 var genId=null,selId=null,filter="all",query="",tquery="",mainView="list";
 var view=new Date();view.setDate(1);
 var hyear=view.getFullYear();
@@ -547,7 +576,7 @@ async function api(method,url,body){
 }
 async function load(){
   var d=await api("GET","/api/data");
-  state.gens=d.generations;state.students=d.students;state.settings=d.settings;state.paid={};
+  state.gens=d.generations;state.students=d.students;state.comments=d.comments||[];state.settings=d.settings;state.paid={};
   d.payments.forEach(function(p){state.paid[p.student_id+"|"+p.month]={at:p.paid_at||"",by:p.paid_by||""}});
   if(genId===null){try{var g=Number(localStorage.getItem("pagesat_gen"));if(g)genId=g}catch(e){}}
   if(!state.gens.some(function(g){return g.id===genId}))genId=state.gens[0].id;
@@ -618,9 +647,8 @@ async function start(){
 var drawerOpen=false;
 function renderTop(){
   var box=$("gen");
-  box.innerHTML=state.gens.map(function(g){return '<button class="gchip'+(g.id===genId?" on":"")+'" data-g="'+g.id+'" role="tab" aria-selected="'+(g.id===genId)+'" type="button">'+esc(g.name)+'</button>'}).join("");
-  var on=box.querySelector(".on");
-  if(on)box.scrollLeft=on.offsetLeft-(box.clientWidth-on.offsetWidth)/2;
+  box.innerHTML=state.gens.map(function(g){return '<option value="'+g.id+'">'+esc(g.name)+'</option>'}).join("");
+  box.value=String(genId);
 }
 function renderBar(){
   $("mlabel").textContent=mname()+" "+view.getFullYear();
@@ -648,20 +676,20 @@ function renderTable(){
   var body="",cnt=[],totDebt=0;
   for(m=0;m<12;m++)cnt.push(0);
   all.forEach(function(s,i){
-    var cs=mstatus(s,key),debt=0,cells="";
+    var cs=mstatus(s,key),debt=0,cells="",cmk=cmapFor(s.id),ncm=commentsOf(s.id).length;
     for(var mm=0;mm<12;mm++){
       var k=hyear+"-"+pad(mm+1),st=mstatus(s,k);
       if(st==="p")cnt[mm]++;
       if(st==="u")debt+=Number(s.shuma)||0;
       var lab={p:"Paguar",u:"Pa paguar",f:"—",n:""}[st];
-      cells+='<td class="'+(k===key?"curc":"")+'"><button class="cell '+st+'" aria-label="'+MONTHS[mm]+': '+({p:"Paguar",u:"Pa paguar",f:"Ende jo",n:"Para fillimit"}[st])+'" '+(st==="n"?"disabled":'data-cell="'+s.id+'|'+k+'"')+' type="button">'+lab+'</button></td>';
+      cells+='<td class="'+(k===key?"curc":"")+'"><button class="cell '+st+(cmk[k]?" hc":"")+'"'+(cmk[k]?' title="'+esc(cmk[k])+'"':"")+' aria-label="'+MONTHS[mm]+': '+({p:"Paguar",u:"Pa paguar",f:"Ende jo",n:"Para fillimit"}[st])+'" '+(st==="n"?"disabled":'data-cell="'+s.id+'|'+k+'"')+' type="button">'+lab+'</button></td>';
     }
     totDebt+=debt;
     if(filter==="paid"&&cs!=="p")return;
     if(filter==="unpaid"&&cs!=="u"&&cs!=="f")return;
     if(q&&fullName(s).toLowerCase().indexOf(q)<0)return;
     body+='<tr class="r'+cs+(drawerOpen&&s.id===selId?" sel":"")+'"><td class="c1"><span class="no">'+(i+1)+'</span></td>'+
-      '<td class="c2" data-pl="'+s.id+'" title="Hap detajet"><div class="pc"><div class="pn"><b>'+esc(fullName(s))+'</b><span>'+esc(money(s))+' / muaj</span></div><span class="chev">›</span></div></td>'+
+      '<td class="c2" data-pl="'+s.id+'" title="Hap detajet"><div class="pc"><div class="pn"><b>'+esc(fullName(s))+'</b><span>'+esc(money(s))+' / muaj'+(ncm?' · 💬 '+ncm:'')+'</span></div><span class="chev">›</span></div></td>'+
       cells+'<td class="cd'+(debt>0?" bad":"")+'">'+(debt>0?debt+" "+esc(state.settings.cur):"—")+'</td></tr>';
   });
   if(!body)body='<tr><td colspan="15" style="padding:40px;color:var(--mu)">'+(all.length?"Asnjë lojtar nuk përputhet.":"Nuk ka lojtarë në këtë gjeneratë. Shtyp “+ Shto lojtar”.")+'</td></tr>';
@@ -708,6 +736,19 @@ function renderDrawer(){
     ?'<div class="mod">Ndryshuar së fundmi nga <b>'+esc(s.modified_by)+'</b>'+(s.modified_at?' · '+esc(fmtStamp(s.modified_at)):'')+'</div>'
     :'<div class="mod">Ende pa ndryshime nga trenerët</div>';
 
+  var cmOpts='<option value="">E përgjithshme (pa muaj)</option>';
+  for(var cm=0;cm<12;cm++){var ck=hyear+"-"+pad(cm+1);cmOpts+='<option value="'+ck+'"'+(ck===key?" selected":"")+'>'+MONTHS[cm]+' '+hyear+'</option>'}
+  var cmList=commentsOf(s.id).map(function(c){
+    return '<div class="cmt"><div class="cmh"><b>'+(c.month?esc(monthLabel(c.month)):"E përgjithshme")+'</b><span class="sp"></span><span>'+esc(c.author||"")+(c.created_at?" · "+esc(fmtStamp(c.created_at)):"")+'</span>'+
+      ((isAdmin()||c.author_id===state.user.id)?'<button class="cmx" data-cmdel="'+c.id+'" type="button" aria-label="Fshij komentin">✕</button>':'')+'</div>'+
+      '<div class="cmb">'+esc(c.text)+'</div></div>';
+  }).join("");
+  var cmHtml='<div class="card"><h3>Komente për lojtarin</h3>'+
+    '<div class="hint">P.sh. “nga 1500 ka sjellë vetëm 1000 den”. Komenti ruhet me emrin tënd dhe dalin edhe në Excel.</div>'+
+    '<label>Për muajin</label><select id="cm-month">'+cmOpts+'</select>'+
+    '<label>Komenti</label><textarea id="cm-text" style="min-height:90px" placeholder="Shkruaj komentin këtu…"></textarea>'+
+    '<button data-act="cmadd" type="button" style="width:100%;margin-top:12px">Shto komentin</button>'+
+    (cmList?'<div style="margin-top:6px">'+cmList+'</div>':'<div class="hint" style="margin-top:12px">Ende pa komente.</div>')+'</div>';
   var scTop=el.scrollTop;
   el.innerHTML=
    '<div class="dh"><div class="av">'+esc(initials(s))+'</div><div class="t"><h2>'+esc(fullName(s))+'</h2><span>Nr. '+no+' · '+esc(genName(s.generation_id))+'</span></div>'+
@@ -725,6 +766,7 @@ function renderDrawer(){
      '<a class="btn sec" id="sms" href="#">SMS</a>'+
      '<a class="btn sec" href="tel:'+esc(s.tel)+'">Telefono</a>'+
      '<button class="sec" data-act="copy" type="button">Kopjo</button></div></div>'+
+   cmHtml+
    '<div class="card"><div class="hh"><h3>Historiku i pagesave</h3>'+
      '<div class="yr"><button data-act="hprev" type="button" aria-label="Viti paraprak">‹</button><b>'+hyear+'</b><button data-act="hnext" type="button" aria-label="Viti tjetër">›</button></div></div>'+
      '<div class="sum"><div class="a">Paguar në '+hyear+'<strong>'+paidTotal+' '+esc(state.settings.cur)+'</strong></div>'+
@@ -746,10 +788,48 @@ async function togglePaid(id,key){
   await api("POST","/api/payments",{student_id:Number(id),month:key,paid:!state.paid[id+"|"+key]});
   await load();refresh();
 }
+function commentsOf(id){
+  return state.comments.filter(function(c){return c.student_id===Number(id)}).sort(function(a,b){return b.id-a.id});
+}
+function cmapFor(id){
+  var o={};
+  state.comments.forEach(function(c){
+    if(c.student_id===Number(id)&&c.month){o[c.month]=(o[c.month]?o[c.month]+" | ":"")+c.text}
+  });
+  return o;
+}
+function monthLabel(key){return MONTHS[Number(key.slice(5,7))-1]+" "+key.slice(0,4)}
+
+/* ---------- konfirmimi i pagesës ---------- */
+function askPay(id,key){
+  var s=find(id);if(!s)return;
+  var isPaid=!!state.paid[id+"|"+key],label=monthLabel(key);
+  var body=isPaid
+    ?'<p class="cq">Jeni të sigurt që dëshironi ta <b>anuloni pagesën</b> për lojtarin <b>'+esc(fullName(s))+'</b> për muajin <b>'+esc(label)+'</b>?</p>'
+    :'<p class="cq">Jeni të sigurt që për lojtarin <b>'+esc(fullName(s))+'</b> për muajin <b>'+esc(label)+'</b> dëshironi ta shënoni pagesën prej <b>'+esc(money(s))+'</b>?</p>'+
+     '<label>Koment (opsional)</label><input id="cf-note" placeholder="p.sh. nga 1500 ka sjellë 1000 den">';
+  setSheet('<h2 class="ct">'+(isPaid?"Anulo pagesën":"Konfirmo pagesën")+'</h2>'+body+
+    '<div class="two" style="margin-top:20px"><button class="sec" id="cf-no" type="button">Jo</button>'+
+    '<button class="'+(isPaid?"danger":"")+'" id="cf-yes" type="button">'+(isPaid?"Po, anulo":"Po, konfirmo")+'</button></div>');
+  $("modal").classList.add("center");
+  $("cf-no").onclick=closeSheet;
+  var go=async function(){
+    var btn=$("cf-yes");if(btn.disabled)return;btn.disabled=true;
+    var note=$("cf-note")?$("cf-note").value.trim():"";
+    try{
+      await api("POST","/api/payments",{student_id:Number(id),month:key,paid:!isPaid});
+      if(note)await api("POST","/api/comments",{student_id:Number(id),month:key,text:note});
+      await load();closeSheet();refresh();toast(isPaid?"Pagesa u anulua":"Pagesa u shënua");
+    }catch(e){btn.disabled=false}
+  };
+  $("cf-yes").onclick=go;
+  var n=$("cf-note");
+  if(n){n.addEventListener("keydown",function(e){if(e.key==="Enter")go()});n.focus()}else{$("cf-no").focus()}
+}
 
 /* ---------- panelet ---------- */
-function setSheet(html){$("sheet").innerHTML=html;$("modal").classList.add("open")}
-function closeSheet(){$("modal").classList.remove("open")}
+function setSheet(html){$("sheet").innerHTML=html;$("modal").classList.remove("center");$("modal").classList.add("open")}
+function closeSheet(){$("modal").classList.remove("open","center")}
 $("modal").addEventListener("click",function(e){if(e.target===$("modal"))closeSheet()});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closeSheet()});
 
@@ -966,19 +1046,29 @@ async function sheetAccount(){
 /* ---------- lidhjet ---------- */
 $("tscroll").addEventListener("click",async function(e){
   var c=e.target.closest("[data-cell]");
-  if(c){var p=c.getAttribute("data-cell").split("|");await togglePaid(p[0],p[1]);return}
+  if(c){var p=c.getAttribute("data-cell").split("|");askPay(p[0],p[1]);return}
   var n=e.target.closest("[data-pl]");
   if(n)openDrawer(n.getAttribute("data-pl"));
 });
 $("dpanel").addEventListener("click",async function(e){
+  var dl=e.target.closest("[data-cmdel]");
+  if(dl){
+    if(!dl.dataset.armed){dl.dataset.armed="1";dl.textContent="Fshij?";return}
+    await api("DELETE","/api/comments/"+dl.getAttribute("data-cmdel"));await load();refresh();toast("Komenti u fshi");return;
+  }
   var b=e.target.closest("[data-act]");if(!b)return;
   var a=b.getAttribute("data-act"),s=find(selId);if(!s)return;
   if(a==="close")closeDrawer();
   else if(a==="edit")sheetForm(s);
-  else if(a==="tg")await togglePaid(s.id,mkey());
-  else if(a==="hm")await togglePaid(s.id,b.getAttribute("data-k"));
+  else if(a==="tg")askPay(s.id,mkey());
+  else if(a==="hm")askPay(s.id,b.getAttribute("data-k"));
   else if(a==="hprev"){hyear--;renderTable();renderDrawer()}
   else if(a==="hnext"){hyear++;renderTable();renderDrawer()}
+  else if(a==="cmadd"){
+    var tx=$("cm-text").value.trim();if(!tx){$("cm-text").focus();return}
+    await api("POST","/api/comments",{student_id:s.id,month:$("cm-month").value||null,text:tx});
+    await load();refresh();toast("Komenti u ruajt");
+  }
   else if(a==="copy"){
     var v=$("msg").value,done=function(){toast("Mesazhi u kopjua")};
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(done,function(){$("msg").select();document.execCommand("copy");done()})}
@@ -990,9 +1080,8 @@ document.addEventListener("keydown",function(e){
   if(e.key==="Escape"&&drawerOpen&&!$("modal").classList.contains("open"))closeDrawer();
 },true);
 
-$("gen").addEventListener("click",function(e){
-  var b=e.target.closest("[data-g]");if(!b)return;
-  genId=Number(b.getAttribute("data-g"));
+$("gen").addEventListener("change",function(){
+  genId=Number(this.value);
   try{localStorage.setItem("pagesat_gen",String(genId))}catch(x){}
   closeDrawer();refresh();
 });
