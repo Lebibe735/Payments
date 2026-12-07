@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 
 const app = express();
 app.set('trust proxy', 1);
-const db = new Database(path.join(__dirname, 'pagesat.db'));
+const db = new Database(process.env.DB_PATH || path.join(__dirname, 'pagesat.db'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
