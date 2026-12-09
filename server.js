@@ -9,10 +9,20 @@ app.set('trust proxy', 1);
 
 // ---------- DATABAZA (Postgres / Neon) ----------
 const DB_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
-if (!DB_URL) console.error('MUNGON DATABASE_URL. Shto databazën Neon te Vercel (Storage).');
+if (!DB_URL) {
+  console.error('\n*** MUNGON DATABASE_URL ***');
+  console.error('Vendos adresën e databazës Neon (fillon me postgres://) para se ta nisësh programin.');
+  console.error('Windows PowerShell:  $env:DATABASE_URL="adresa"; npm start');
+  console.error('Windows CMD:         set DATABASE_URL=adresa  (pastaj)  npm start\n');
+  if (require.main === module) process.exit(1);
+}
+// SSL: i detyrueshëm për Neon/Vercel; i fikur vetëm për databazë lokale ose kur e kërkon ti (DB_SSL=false)
+const noSsl = process.env.DB_SSL === 'false'
+  || /sslmode=disable/i.test(DB_URL || '')
+  || /@(localhost|127\.0\.0\.1|\[::1\])(:|\/|\?|$)/i.test(DB_URL || '');
 const pool = new Pool({
   connectionString: DB_URL,
-  ssl: /localhost|127\.0\.0\.1/.test(DB_URL || '') ? false : { rejectUnauthorized: false },
+  ssl: noSsl ? false : { rejectUnauthorized: false },
   max: 3
 });
 const q = (text, params) => pool.query(text, params);
