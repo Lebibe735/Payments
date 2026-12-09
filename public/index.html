@@ -892,58 +892,30 @@ function sheetGens(){
   }});
 }
 
-async function sheetExcel(){
-  var st=await api("GET","/api/excel/status");
-  var ys={};
-  st.years.forEach(function(y){ys[y]=1});
-  ys[new Date().getFullYear()]=1;ys[view.getFullYear()]=1;
+function sheetExcel(){
+  var ys={};ys[new Date().getFullYear()]=1;ys[view.getFullYear()]=1;
+  Object.keys(state.paid).forEach(function(k){ys[k.split("|")[1].slice(0,4)]=1});
+  state.students.forEach(function(s){if(s.start)ys[s.start.slice(0,4)]=1});
   var years=Object.keys(ys).sort();
   var defY=String(view.getFullYear());
   var gopts=state.gens.map(function(g){return '<option value="'+g.id+'"'+(g.id===genId?" selected":"")+'>'+esc(g.name)+'</option>'}).join("");
   var yopts=years.map(function(y){return '<option value="'+y+'"'+(y===defY?" selected":"")+'>'+y+'</option>'}).join("");
-  var errs=st.errors&&st.errors.length?'<div class="status u" style="display:block;margin-top:14px"><b>Kujdes</b><div style="margin-top:6px;font-size:.92rem">'+st.errors.map(esc).join("<br>")+'</div></div>':"";
-
-  var folder=isAdmin()
-    ?'<div class="card"><h3>Folderi ku ruhen automatikisht</h3>'+
-     '<div class="hint">Çdo ndryshim ruhet vetë në Excel. Nuk ke nevojë të shkarkosh asgjë.</div>'+
-     '<input id="xl-dir" style="margin-top:10px" value="'+esc(st.dir)+'" placeholder="p.sh. C:\\Users\\Emri\\Desktop\\Pagesat">'+
-     '<div class="two" style="margin-top:10px"><button id="xl-savedir" type="button">Ruaj folderin</button>'+
-     '<button class="sec" id="xl-open" type="button">Hap folderin</button></div>'+
-     '<button class="sec" id="xl-now" type="button" style="width:100%;margin-top:10px">Rifresko të gjithë Excel-at tani</button>'+
-     '<div class="hint">Struktura: Folderi / Emri i gjeneratës / Viti 2026.xlsx. Butoni “Hap folderin” punon kur programi ekzekutohet në kompjuterin tënd.</div>'+errs+'</div>'
-    :'<div class="card"><h3>Ruajtja automatike</h3><div class="hint">Çdo ndryshim ruhet vetë në Excel në folderin e administratorit. Folderin e ndryshon vetëm administratori.</div>'+errs+'</div>';
-
   setSheet(
    '<div class="sh-head"><h2>Excel</h2><button class="sec" id="x" type="button">Mbyll</button></div>'+
    '<div class="card"><h3>Zgjidh gjeneratën dhe vitin</h3>'+
    '<div class="two"><div><label>Gjenerata</label><select id="xl-g">'+gopts+'</select></div>'+
    '<div><label>Viti</label><select id="xl-y">'+yopts+'</select></div></div>'+
    '<a class="btn" id="xl-dl" style="margin-top:14px" href="#">Shkarko</a>'+
-   '<div class="hint" id="xl-path"></div></div>'+folder
+   '<div class="hint">Excel krijohet në çast me të dhënat më të fundit: pagesat, borxhet dhe komentet (si shënime te qelizat).</div></div>'
   );
   $("x").onclick=closeSheet;
-
   function upd(){
     var g=$("xl-g").value,y=$("xl-y").value;
     $("xl-dl").href="/api/excel/"+g+"/"+y;
     $("xl-dl").textContent="Shkarko "+genName(Number(g))+" · "+y;
-    $("xl-path").textContent="Skedari në folder: "+genName(Number(g))+" / Viti "+y+".xlsx";
   }
   upd();
   $("xl-g").onchange=upd;$("xl-y").onchange=upd;
-
-  if(isAdmin()){
-    $("xl-savedir").onclick=async function(){
-      await api("PUT","/api/excel/dir",{dir:$("xl-dir").value});
-      toast("Folderi u ruajt");sheetExcel();
-    };
-    $("xl-open").onclick=async function(){await api("POST","/api/excel/open");toast("Po hapet folderi")};
-    $("xl-now").onclick=async function(){
-      $("xl-now").textContent="Po ruhet…";
-      await api("POST","/api/excel/save");
-      toast("Excel-at u rifreskuan");sheetExcel();
-    };
-  }
 }
 
 function sheetSettings(){
