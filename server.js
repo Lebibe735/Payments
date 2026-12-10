@@ -13,9 +13,9 @@ try {
   const fs = require('fs');
   const envFile = path.join(__dirname, '.env');
   if (fs.existsSync(envFile)) {
-    fs.readFileSync(envFile, 'utf8').split(/\r?\n/).forEach(line => {
+    fs.readFileSync(envFile, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).forEach(line => {
       const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-      if (!m || m[1] in process.env) return;
+      if (!m) return; // .env ka përparësi mbi variablat e vjetra të terminalit
       let v = m[2];
       if (v.length > 1 && ((v[0] === '"' && v.endsWith('"')) || (v[0] === "'" && v.endsWith("'")))) v = v.slice(1, -1);
       process.env[m[1]] = v;
@@ -58,7 +58,8 @@ function parseDbUrl(url) {
 
 const dbCfg = DB_URL ? parseDbUrl(DB_URL) : null;
 if (DB_URL && !dbCfg) {
-  console.error('\n*** ADRESA E DATABAZËS NUK LEXOHET. Kopjoje përsëri të plotë nga Neon (fillon me postgresql://). ***\n');
+  console.error('\n*** ADRESA E DATABAZËS NUK LEXOHET. Kopjoje përsëri të plotë nga Neon (fillon me postgresql://). ***');
+  console.error('Adresa që u lexua fillon me: "' + DB_URL.slice(0, 14) + '" (gjatësia ' + DB_URL.length + ' shkronja)\n');
 } else if (dbCfg) {
   console.log('Databaza: ' + dbCfg.host + '/' + dbCfg.database);
   if (!/^(localhost|127\.0\.0\.1|::1)$/.test(dbCfg.host) && !dbCfg.host.includes('.')) {
