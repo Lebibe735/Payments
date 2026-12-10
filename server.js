@@ -8,23 +8,72 @@ const app = express();
 app.set('trust proxy', 1);
 
 // ---------- DATABAZA (Postgres / Neon) ----------
-const DB_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
+// .env (vetëm për provë në kompjuterin tënd; në Vercel nuk përdoret)
+try {
+  const fs = require('fs');
+  const envFile = path.join(__dirname, '.env');
+  if (fs.existsSync(envFile)) {
+    fs.readFileSync(envFile, 'utf8').split(/\r?\n/).forEach(line => {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+      if (!m || m[1] in process.env) return;
+      let v = m[2];
+      if (v.length > 1 && ((v[0] === '"' && v.endsWith('"')) || (v[0] === "'" && v.endsWith("'")))) v = v.slice(1, -1);
+      process.env[m[1]] = v;
+    });
+  }
+} catch (e) {}
+
+const RAW_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
+// pranon edhe adresën e kopjuar me "psql '...'" ose me thonjëza
+const DB_URL = RAW_URL ? RAW_URL.trim().replace(/^psql\s+/i, '').replace(/^['"]|['"]$/g, '') : RAW_URL;
 if (!DB_URL) {
   console.error('\n*** MUNGON DATABASE_URL ***');
-  console.error('Vendos adresën e databazës Neon (fillon me postgres://) para se ta nisësh programin.');
-  console.error('Windows PowerShell:  $env:DATABASE_URL="adresa"; npm start');
-  console.error('Windows CMD:         set DATABASE_URL=adresa  (pastaj)  npm start\n');
+  console.error('Krijo në folderin e programit një skedar me emrin .env me një rresht:');
+  console.error('DATABASE_URL=adresa-e-databazës-nga-Neon\n');
   if (require.main === module) process.exit(1);
+}
+
+// Lexon adresën me dorë, që fjalëkalimi me shenja speciale (@ / : ? # %) të mos e prishë
+function parseDbUrl(url) {
+  const m = String(url).match(/^postgres(?:ql)?:\/\/(.*)$/i);
+  if (!m) return null;
+  const rest = m[1];
+  const at = rest.lastIndexOf('@');
+  if (at < 0) return null;
+  const userinfo = rest.slice(0, at), after = rest.slice(at + 1);
+  const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  const ci = userinfo.indexOf(':');
+  const user = dec(ci < 0 ? userinfo : userinfo.slice(0, ci));
+  const password = ci < 0 ? '' : dec(userinfo.slice(ci + 1));
+  const qi = after.indexOf('?');
+  const main = qi < 0 ? after : after.slice(0, qi);
+  const query = qi < 0 ? '' : after.slice(qi + 1);
+  const si = main.indexOf('/');
+  const hostport = si < 0 ? main : main.slice(0, si);
+  const database = si < 0 ? '' : dec(main.slice(si + 1));
+  const pm = hostport.match(/^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/);
+  if (!pm) return null;
+  return { user, password, host: pm[1].replace(/^\[|\]$/g, ''), port: pm[2] ? Number(pm[2]) : 5432, database: database || user, query };
+}
+
+const dbCfg = DB_URL ? parseDbUrl(DB_URL) : null;
+if (DB_URL && !dbCfg) {
+  console.error('\n*** ADRESA E DATABAZËS NUK LEXOHET. Kopjoje përsëri të plotë nga Neon (fillon me postgresql://). ***\n');
+} else if (dbCfg) {
+  console.log('Databaza: ' + dbCfg.host + '/' + dbCfg.database);
+  if (!/^(localhost|127\.0\.0\.1|::1)$/.test(dbCfg.host) && !dbCfg.host.includes('.')) {
+    console.error('\n*** ADRESA E DATABAZËS DUKET E GABUAR ***');
+    console.error('Hosti i lexuar është "' + dbCfg.host + '", por duhet të duket si ep-xxxx.region.aws.neon.tech');
+    console.error('Kopjoje përsëri të plotë nga Neon (Connect, pastaj Show password).\n');
+  }
 }
 // SSL: i detyrueshëm për Neon/Vercel; i fikur vetëm për databazë lokale ose kur e kërkon ti (DB_SSL=false)
 const noSsl = process.env.DB_SSL === 'false'
-  || /sslmode=disable/i.test(DB_URL || '')
-  || /@(localhost|127\.0\.0\.1|\[::1\])(:|\/|\?|$)/i.test(DB_URL || '');
-const pool = new Pool({
-  connectionString: DB_URL,
-  ssl: noSsl ? false : { rejectUnauthorized: false },
-  max: 3
-});
+  || (dbCfg && (/sslmode=disable/i.test(dbCfg.query) || /^(localhost|127\.0\.0\.1|::1)$/.test(dbCfg.host)));
+const ssl = noSsl ? false : { rejectUnauthorized: false };
+const pool = new Pool(dbCfg
+  ? { user: dbCfg.user, password: dbCfg.password, host: dbCfg.host, port: dbCfg.port, database: dbCfg.database, ssl, max: 3 }
+  : { connectionString: DB_URL, ssl, max: 3 });
 const q = (text, params) => pool.query(text, params);
 const rowsOf = async (text, params) => (await q(text, params)).rows;
 const one = async (text, params) => (await q(text, params)).rows[0];
