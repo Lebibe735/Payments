@@ -1,5 +1,6 @@
 const express = require('express');
 const { Pool } = require('pg');
+const ExcelJS = require('exceljs');
 const crypto = require('crypto');
 const path = require('path');
 
@@ -11,7 +12,7 @@ app.set('trust proxy', 1);
 try {
   const fs = require('fs');
   const envFile = path.join(__dirname, '.env');
-  if (!process.env.VERCEL && fs.existsSync(envFile)) {
+  if (fs.existsSync(envFile)) {
     fs.readFileSync(envFile, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).forEach(line => {
       const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
       if (!m) return; // .env ka përparësi mbi variablat e vjetra të terminalit
@@ -72,10 +73,8 @@ const noSsl = process.env.DB_SSL === 'false'
   || (dbCfg && (/sslmode=disable/i.test(dbCfg.query) || /^(localhost|127\.0\.0\.1|::1)$/.test(dbCfg.host)));
 const ssl = noSsl ? false : { rejectUnauthorized: false };
 const pool = new Pool(dbCfg
-  ? { user: dbCfg.user, password: dbCfg.password, host: dbCfg.host, port: dbCfg.port, database: dbCfg.database, ssl, max: 3, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000 }
-  : { connectionString: DB_URL, ssl, max: 3, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000 });
-pool.on('error', e => console.error('Gabim i lidhjes me databazën (shpërfillet):', e.message));
-process.on('unhandledRejection', e => console.error('Gabim i pakapur:', e && e.message ? e.message : e));
+  ? { user: dbCfg.user, password: dbCfg.password, host: dbCfg.host, port: dbCfg.port, database: dbCfg.database, ssl, max: 3 }
+  : { connectionString: DB_URL, ssl, max: 3 });
 const q = (text, params) => pool.query(text, params);
 const rowsOf = async (text, params) => (await q(text, params)).rows;
 const one = async (text, params) => (await q(text, params)).rows[0];
@@ -227,12 +226,6 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, filePath) => { if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-store'); }
 }));
-// kontroll i shpejtë (hapi në shfletues): /healthz  dhe  /healthz/db
-app.get('/healthz', (req, res) => res.json({ ok: true, ka_adrese_databaze: !!DB_URL, host: dbCfg ? dbCfg.host : null }));
-app.get('/healthz/db', async (req, res) => {
-  try { await ensureDb(); await q('SELECT 1'); res.json({ ok: true, databaza: 'lidhja punon' }); }
-  catch (e) { res.status(500).json({ ok: false, gabimi: e.message }); }
-});
 app.use('/api', wrap(async (req, res, next) => { await ensureDb(); next(); }));
 
 app.get('/api/me', wrap(async (req, res) => {
@@ -470,7 +463,6 @@ function safeName(s) { return String(s).replace(/[\\/:*?"<>|\[\]]/g, '').trim().
 function fmtDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '.' + d.slice(5, 7) : ''; }
 
 async function buildWorkbook(gen, year) {
-  const ExcelJS = require('exceljs'); // ngarkohet vetëm kur duhet
   const wb = new ExcelJS.Workbook();
   const cur = (await getSettings()).cur;
   const pm = new Map();
